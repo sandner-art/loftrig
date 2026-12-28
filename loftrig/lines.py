@@ -526,6 +526,60 @@ class Net:
                 me.quad((G[j, i], G[j, i + 1], G[j + 1, i + 1], G[j + 1, i]), mat)
 
 
+class Flow:
+    """How space moves when the design lines are moved: the surface of the edited net follows the original one exactly, everything
+    around it goes along smoothly (radial basis with a linear part, so stretching the whole net stretches everything)."""
+    SOFT = .06
+
+    def __init__(self, base, net):
+        A, B = base.surface()[0].reshape(-1, 3), net.surface()[0].reshape(-1, 3)
+        self.still = bool(np.abs(A - B).max() < 1e-9)
+        if self.still:
+            return
+        side = A[:, 0] > 1e-6; m = np.array([-1.0, 1, 1])
+        A, B = np.vstack([A, A[side] * m]), np.vstack([B, B[side] * m]); n = len(A)
+        K = np.zeros((n + 4, n + 4)); K[:n, :n] = self._phi(A, A) - np.eye(n) * 1e-7; K[:n, n] = K[n, :n] = 1; K[:n, n + 1:] = A; K[n + 1:, :n] = A.T
+        self.A = A; self.W = np.linalg.solve(K, np.vstack([B - A, np.zeros((4, 3))]))
+
+    def _phi(self, P, Q):
+        d2 = np.maximum((P * P).sum(1)[:, None] + (Q * Q).sum(1)[None] - 2 * P @ Q.T, 0.0)
+        return np.sqrt(d2 + self.SOFT ** 2)
+
+    def shift(self, P):
+        P = np.atleast_2d(np.asarray(P, float))
+        if self.still:
+            return np.zeros_like(P)
+        return np.vstack([self._phi(p, self.A) @ self.W[:-4] + self.W[-4] + p @ self.W[-3:] for p in np.array_split(P, 1 + len(P) // 2000)])
+
+    def __call__(self, P):
+        P = np.atleast_2d(np.asarray(P, float)); return P if self.still else P + self.shift(P)
+
+    # what a part does with it
+    def bend(self, me):
+        """Every point goes along: sheet metal, bumpers, glass."""
+        if not self.still:
+            me.V = [tuple(p) for p in self(me.V)]
+        return me
+
+    def carry(self, me):
+        """Each side is moved, turned and scaled as one piece: round lamps stay round."""
+        if self.still:
+            return me
+        V = np.array(me.V, float); Q = self(V)
+        for on in (V[:, 0] >= 0, V[:, 0] < 0):
+            if not on.any():
+                continue
+            a, b = V[on].mean(0), Q[on].mean(0); X, Y = V[on] - a, Q[on] - b; U, S, Vt = np.linalg.svd(X.T @ Y)
+            d = np.array([1, 1, np.sign(np.linalg.det(U @ Vt))]); k = min(1.4, max(.7, float((S * d).sum() / (X * X).sum())))
+            V[on] = b + k * X @ (U * d) @ Vt
+        me.V = [tuple(p) for p in V]
+        return me
+
+    def hub(self, y, x, z):
+        """How far a wheel goes along: sideways and along the car. It keeps its size and stays on the ground."""
+        d = self.shift([(x, y, z)])[0]; return np.array([d[0], d[1], 0.0])
+
+
 # ------------------------------------------------------------------ parts
 def closed_loft(rings, mat=0, sharp=None, ends=2.0):
     """Rings of equal count (even) joined by quads and closed with quad grids. sharp: {ring point: sharpness along}."""

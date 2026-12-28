@@ -1,3 +1,14 @@
+# Loftrig 0.21.0
+
+**Every part of a whole car follows the design lines**
+- "Rebuild from Lines" now takes everything along: fenders, bumpers, running boards, glass, grille, spoiler, seats and dashboard bend with the body. Lamps, mirrors and the saloon's exhausts move, turn and scale as one piece, so round lamps stay round.
+- Windows, vents, lamp recesses and seams move with the lines too. Before, they stayed where they were in space.
+- Wheels and their arches move along and across with the body, keep their size and stay on the ground.
+- Cars saved with 0.20 can be rebuilt. Nothing changes until you press the button.
+
+**Open roadster**
+- The rear deck and the shoulder above the door are smoothed by up to 2.4 cm, so reflections run more evenly over them. The fairings behind the seats are separate parts now.
+
 # Loftrig 0.20.0
 
 **The two whole cars have real backs**

@@ -546,6 +546,34 @@ class LineCars(unittest.TestCase):
             for name, m in parts.items():
                 self.assertLess(max(m.M), len(LC.MATERIALS), name)
 
+    def test_parts_follow_the_lines(self):
+        import numpy as np
+        from loftrig import linecars as LC
+        for make, net, body in ((LC.beetle, LC.BEETLE_NET, 'Shell'), (LC.corvette, LC.ROADSTER_NET, 'Body')):
+            old = make()
+            same = make([list(r) for r in net])
+            for k in old:
+                self.assertEqual(float(np.abs(np.array(old[k].V) - np.array(same[k].V)).max()), 0.0, k)
+            new = make([[(x * 1.05, y * 1.12, z) for x, y, z in r] for r in net])
+            self.assertEqual(set(old), set(new))
+            for k in old:
+                a, b = np.array(old[k].V), np.array(new[k].V)
+                far = np.abs(a[:, 1]).max()
+                self.assertGreater(np.abs(b[:, 1]).max(), far + .04 * far, k)          # everything went along
+                self.assertAlmostEqual(float(b[:, 0].max()), -float(b[:, 0].min()), 2, k) if k != 'Dashboard' else None
+            w0, w1 = np.array(old['Wheels'].V), np.array(new['Wheels'].V)
+            self.assertAlmostEqual(float(np.ptp(w0[:, 2])), float(np.ptp(w1[:, 2])), 6)
+            self.assertAlmostEqual(float(w0[:, 2].min()), float(w1[:, 2].min()), 6)
+
+    def test_round_lamps_stay_round(self):
+        import numpy as np
+        from loftrig import linecars as LC
+        a, b = LC.beetle(), LC.beetle([[(x, y * 1.2, z) for x, y, z in r] for r in LC.BEETLE_NET])
+        P, Q = (np.array([v for v in p['Headlamps'].V if v[0] > 0]) for p in (a, b))
+        dist = lambda M: np.linalg.norm(M[:40, None] - M[None, -40:], axis=2)
+        r = dist(Q) / dist(P)
+        self.assertLess(float(r.max() - r.min()), 1e-6)
+
     def test_cars_from_019_are_left_alone(self):
         root, parts, lines = self._add('ROADSTER')
         del root['loftrig_net']

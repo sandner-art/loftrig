@@ -58,11 +58,11 @@ def wheel(centre, r, width, rim_r, style='DISC', mats=(RUBBER, RIM, CHROME)):
 
 def beetle_shell(points=None):
     net = LN.Net(points or BEETLE_NET, BEETLE_ROWS, BEETLE_COLS, corner=2, caps=((.006, 2.0), (.02, 2.0)))
-    me = net.build(PAINT); me.net = net; me.gap = me.fit()
+    me = net.build(PAINT); me.net = net; me.flow = LN.Flow(LN.Net(BEETLE_NET, BEETLE_ROWS, BEETLE_COLS), net); me.gap = me.fit()
     return me
 
 
-def beetle_fender(front=True):
+def beetle_fender(front=True, flow=None):
     if front:
         cy, cz, R = -1.235, .32, .388
         ro = [(-11, .625), (9, .605), (34, .566), (60, .535), (90, .543), (120, .575), (150, .615), (172, .625), (186, .60)]
@@ -78,7 +78,11 @@ def beetle_fender(front=True):
         d = math.degrees(a); o, l, i = rounded(ro, d)[0], rounded(xl, d)[0], rounded(xi, d)[0]; h = o - R; w = l - i
         return [(R, l - .012), (R + .006, l), (R + .03, l + .002), (R + .30 * h, l - .02 * w), (R + .60 * h, l - .12 * w), (R + .84 * h, l - .30 * w), (R + 1.0 * h, l - .52 * w), (R + .97 * h, l - .78 * w), (R + .82 * h, i),
                 (R + .82 * h - .04, i), (R + .80 * h - .03, l - .45 * w), (R + .30 * h, l - .10 * w - .015)]
-    me = LN.fan(cy, cz, np.radians(A), section, PAINT, {0: 2.0, 1: 2.0}); me.gap = me.fit()
+    me = LN.fan(cy, cz, np.radians(A), section, PAINT, {0: 2.0, 1: 2.0})
+    if flow is not None and not flow.still:           # the crown goes along with the body, the opening stays round and goes along with the wheel
+        P = np.array(me.V); D = flow.shift(P); H = flow.hub(cy, .70, cz + .1); t = np.clip((np.hypot(P[:, 1] - cy, P[:, 2] - cz) - R) / .15, 0, 1)[:, None]; t = t * t * (3 - 2 * t)
+        N = np.hstack([D[:, :1], t * D[:, 1:] + (1 - t) * H[1:]]); me.V = [tuple(p) for p in P + N]; me.T = {i: me.V[i] for i in me.T}
+    me.gap = me.fit()
     return me
 
 
@@ -103,7 +107,7 @@ BEETLE_LINES = dict(
 
 def laid(me, pts, n=24, push=0.0, sym=False):
     """A smooth line through a few points, laid onto the finished surface of me."""
-    P = np.array(pts, float)
+    P = me.flow(pts)
     if sym:                                       # half outline from centre to centre: closed and mirrored
         P = np.vstack([P, P[1:-1][::-1] * [-1, 1, 1]])
         P = LN.smooth_closed(P, n)
@@ -165,19 +169,19 @@ def beetle_rear(sh):
 
 
 def beetle(points=None):
-    B = BEETLE_LINES; sh = beetle_shell(points); sh.freeze(); fr = dict(frame=.014, frame_h=.004, depth=.006, mats=(CHROME, TINT, RUBBER))
+    sh = beetle_shell(points); sh.freeze(); go = sh.flow; B = BEETLE_LINES; W = {k: go(v) for k, v in B.items()}; fr = dict(frame=.014, frame_h=.004, depth=.006, mats=(CHROME, TINT, RUBBER))
     trims = [seam(sh, B['hood'], .003, n=80, sym=True), seam(sh, B['lid'], .003, n=80, sym=True), seam(sh, B['hood_trim'], .006, CHROME, 24, .002)]
     side = [seam(sh, B[k], .003, n=20) for k in ('door_rear', 'door_front', 'door_top')] + [seam(sh, B['waist'], .008, CHROME, 30, .002, flat=.6)]
-    half = lambda k: LN.smooth_closed(np.vstack([np.array(B[k]), np.array(B[k])[1:-1][::-1] * [-1, 1, 1]]), 160)
+    half = lambda k: LN.smooth_closed(np.vstack([W[k], W[k][1:-1][::-1] * [-1, 1, 1]]), 160)
     sh.opening('body', half('windscreen'), (0, 1, -.62), clear=.02, **fr)
     sh.opening('body', half('rear_window'), (0, -1, -.75), clear=.03, **fr)
     for k in ('door_window', 'quarter_window'):
-        o = LN.smooth_closed(B[k], 160)
+        o = LN.smooth_closed(W[k], 160)
         for sg in (1, -1):
             sh.opening('body', o * [sg, 1, 1], (-sg, 0, -.2), clear=.015, **fr)
     sh.relax(); sh.gap = sh.fit(); sh.fix_normals()
-    p = {'Shell': sh, 'Front fenders': both(beetle_fender(True)), 'Rear fenders': both(beetle_fender(False)), 'Trim': LN.join(*trims, both(LN.join(*side)))}
-    p['Wheels'] = both(LN.join(*[wheel((t / 2, y, .32), .32, .155, .19) for t, y in ((1.316, -1.235), (1.358, 1.165))]))
+    p = {'Shell': sh, 'Front fenders': both(beetle_fender(True, go)), 'Rear fenders': both(beetle_fender(False, go)), 'Trim': LN.join(*trims, both(LN.join(*side)))}
+    p['Wheels'] = both(LN.join(*[wheel(np.array((t / 2, y, .32)) + go.hub(y, .70, .42), .32, .155, .19) for t, y in ((1.316, -1.235), (1.358, 1.165))]))
     p['Headlamps'] = both(lamp((.566, -1.765, .645), (.10, -1, .22), .122, .16))
     ind = LN.closed_loft([[(.592 + r * w * math.cos(a), y, .868 + z0 + h * max(0, math.sin(a)) - .01 * (math.sin(a) < 0)) for a in np.linspace(0, 2 * math.pi, 13)[:-1]] for y, w, h, z0, r in ((-1.50, .6, .022, -.012, .035), (-1.485, 1, .038, -.006, .035), (-1.44, 1, .044, .004, .035), (-1.39, .8, .030, .008, .030), (-1.34, .3, .010, .008, .02))], CHROME)
     amb = LN.closed_loft([[(.592 + w * math.cos(a), y, .885 + h * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 13)[:-1]] for y, w, h in ((-1.515, .020, .014), (-1.505, .029, .021), (-1.47, .031, .024))], AMBER)
@@ -205,6 +209,10 @@ def beetle(points=None):
                              LN.tube([(.12, -.33, .92), (.29, -.325, .925), (.46, -.33, .92)], .010, 6, RUBBER))
     p['Vent window bars'] = both(LN.tube([(.574, -.332, 1.010), (.552, -.292, 1.13), (.530, -.255, 1.262)], .0065, 8, CHROME))
     p['Handles'] = both(LN.tube([(.690, .15, .86), (.717, .12, .865), (.717, .02, .865), (.690, -.01, .86)], .009, 8, CHROME))
+    for k in ('Front bumper', 'Rear bumper', 'Running boards', 'Rear apron', 'Lid parts', 'Seats', 'Dashboard', 'Vent window bars', 'Handles'):
+        go.bend(p[k])
+    for k in ('Headlamps', 'Indicators', 'Tail lamps', 'Exhausts', 'Mirrors'):
+        go.carry(p[k])
     return p
 
 
@@ -215,13 +223,13 @@ ROADSTER_NET = [
     [(0, -1.72, 0.752), (0.24, -1.71, 0.778), (0.43, -1.68, 0.752), (0.63, -1.65, 0.748), (0.79, -1.6, 0.8), (0.905, -1.57, 0.69), (0.935, -1.56, 0.5), (0.925, -1.56, 0.3), (0.86, -1.56, 0.16), (0.76, -1.56, 0.13), (0, -1.56, 0.12)],
     [(0, -1.38, 0.805), (0.23, -1.37, 0.838), (0.42, -1.36, 0.808), (0.62, -1.355, 0.787), (0.79, -1.35, 0.878), (0.91, -1.35, 0.765), (0.945, -1.35, 0.52), (0.935, -1.35, 0.31), (0.865, -1.35, 0.155), (0.76, -1.35, 0.13), (0, -1.35, 0.12)],
     [(0, -0.98, 0.84), (0.24, -0.97, 0.872), (0.45, -0.96, 0.832), (0.64, -0.95, 0.803), (0.79, -0.95, 0.888), (0.9, -0.95, 0.79), (0.9, -0.95, 0.485), (0.932, -0.95, 0.275), (0.862, -0.95, 0.16), (0.77, -0.95, 0.13), (0, -0.95, 0.12)],
-    [(0, -0.72, 0.868), (0.27, -0.7, 0.892), (0.56, -0.6, 0.868), (0.68, -0.55, 0.85), (0.79, -0.52, 0.88), (0.892, -0.5, 0.785), (0.876, -0.5, 0.446), (0.943, -0.5, 0.312), (0.855, -0.5, 0.17), (0.78, -0.5, 0.13), (0, -0.5, 0.12)],
-    [(0, 0, 0.88), (0.32, 0, 0.88), (0.6, 0, 0.87), (0.7, 0, 0.865), (0.8, 0, 0.862), (0.893, 0, 0.755), (0.882, 0, 0.422), (0.945, 0, 0.336), (0.855, 0, 0.175), (0.78, 0, 0.13), (0, 0, 0.12)],
-    [(0, 0.5, 0.92), (0.32, 0.5, 0.915), (0.6, 0.5, 0.9), (0.7, 0.5, 0.9), (0.805, 0.5, 0.893), (0.9, 0.5, 0.775), (0.9, 0.5, 0.401), (0.941, 0.5, 0.365), (0.855, 0.5, 0.18), (0.78, 0.5, 0.13), (0, 0.5, 0.12)],
-    [(0, 0.95, 0.955), (0.3, 0.95, 0.992), (0.53, 0.95, 0.988), (0.68, 0.95, 0.958), (0.815, 0.95, 0.955), (0.93, 0.95, 0.82), (0.932, 0.95, 0.455), (0.938, 0.95, 0.372), (0.88, 0.95, 0.18), (0.78, 0.95, 0.14), (0, 0.95, 0.13)],
-    [(0, 1.36, 0.955), (0.3, 1.36, 0.976), (0.54, 1.36, 0.975), (0.67, 1.36, 0.968), (0.82, 1.36, 0.99), (0.95, 1.36, 0.83), (0.965, 1.36, 0.6), (0.955, 1.36, 0.36), (0.89, 1.36, 0.18), (0.78, 1.36, 0.15), (0, 1.36, 0.14)],
-    [(0, 1.76, 0.968), (0.29, 1.76, 0.973), (0.53, 1.76, 0.974), (0.66, 1.755, 0.976), (0.79, 1.75, 0.982), (0.92, 1.75, 0.87), (0.955, 1.75, 0.62), (0.935, 1.75, 0.4), (0.87, 1.75, 0.22), (0.77, 1.75, 0.18), (0, 1.75, 0.17)],
-    [(0, 2.03, 0.985), (0.28, 2.028, 0.985), (0.52, 2.015, 0.984), (0.65, 2, 0.98), (0.775, 1.96, 0.965), (0.865, 1.93, 0.85), (0.9, 1.92, 0.66), (0.9, 1.9, 0.5), (0.85, 1.9, 0.245), (0.74, 1.92, 0.215), (0, 2, 0.2)],
+    [(0, -0.72, 0.868), (0.27, -0.7, 0.892), (0.56, -0.6, 0.868), (0.68, -0.55, 0.85), (0.7909, -0.52, 0.8773), (0.8923, -0.5, 0.7831), (0.876, -0.5, 0.446), (0.943, -0.5, 0.312), (0.855, -0.5, 0.17), (0.78, -0.5, 0.13), (0, -0.5, 0.12)],
+    [(0, 0, 0.88), (0.32, 0, 0.88), (0.6, 0, 0.87), (0.7, 0, 0.865), (0.7985, 0, 0.8634), (0.8913, 0, 0.7565), (0.882, 0, 0.422), (0.945, 0, 0.336), (0.855, 0, 0.175), (0.78, 0, 0.13), (0, 0, 0.12)],
+    [(0, 0.5, 0.92), (0.32, 0.5, 0.9171), (0.6, 0.5, 0.9079), (0.7, 0.5, 0.9014), (0.806, 0.5, 0.8945), (0.9015, 0.5, 0.7763), (0.9, 0.5, 0.401), (0.941, 0.5, 0.365), (0.855, 0.5, 0.18), (0.78, 0.5, 0.13), (0, 0.5, 0.12)],
+    [(0, 0.95, 0.9591), (0.3, 0.95, 0.9684), (0.53, 0.95, 0.9657), (0.68, 0.95, 0.9601), (0.8182, 0.95, 0.9523), (0.9293, 0.95, 0.8151), (0.932, 0.95, 0.455), (0.938, 0.95, 0.372), (0.88, 0.95, 0.18), (0.78, 0.95, 0.14), (0, 0.95, 0.13)],
+    [(0, 1.36, 0.9696), (0.3, 1.36, 0.9776), (0.54, 1.36, 0.9798), (0.67, 1.36, 0.9818), (0.8146, 1.36, 0.9872), (0.952, 1.36, 0.8388), (0.965, 1.36, 0.6), (0.955, 1.36, 0.36), (0.89, 1.36, 0.18), (0.78, 1.36, 0.15), (0, 1.36, 0.14)],
+    [(0, 1.76, 0.9722), (0.29, 1.76, 0.974), (0.53, 1.76, 0.9775), (0.66, 1.755, 0.9801), (0.7861, 1.75, 0.9827), (0.9279, 1.75, 0.8508), (0.955, 1.75, 0.62), (0.935, 1.75, 0.4), (0.87, 1.75, 0.22), (0.77, 1.75, 0.18), (0, 1.75, 0.17)],
+    [(0, 2.03, 0.9686), (0.28, 2.028, 0.9687), (0.52, 2.015, 0.9691), (0.65, 2, 0.9668), (0.775, 1.96, 0.9596), (0.865, 1.93, 0.85), (0.9, 1.92, 0.66), (0.9, 1.9, 0.5), (0.85, 1.9, 0.245), (0.74, 1.92, 0.215), (0, 2, 0.2)],
     [(0, 2.12, 0.965), (0.28, 2.117, 0.965), (0.52, 2.105, 0.963), (0.65, 2.09, 0.958), (0.775, 2.06, 0.945), (0.825, 2.045, 0.85), (0.842, 2.035, 0.665), (0.845, 2.02, 0.577), (0.835, 1.98, 0.262), (0.72, 2.01, 0.235), (0, 2.13, 0.215)],
 ]
 ROADSTER_ROWS = [2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 2, 1]
@@ -231,7 +239,7 @@ ROADSTER_COLS = [2, 2, 1, 1, 2, 3, 2, 2, 1, 5]
 def roadster_shell(points=None):
     net = LN.Net(points or ROADSTER_NET, ROADSTER_ROWS, ROADSTER_COLS, corner=4, caps=((.05, 2.0), (.035, 2.5)),
                  sharp={6: [0, 0, 0, 0, 1.5, 6.0, 6.0, 5.0, 0, 0, 0, 0, 0], 7: [0, 0, 0, 0, 1.5, 6.0, 6.0, 6.0, 1.0, 0, 0, 0, 0], 4: [0, 0, .6, .8, .8, .5, 0, 0, .3, .5, 1.2, 2.5, 3]})
-    me = net.build(PAINT); me.net = net
+    me = net.build(PAINT); me.net = net; me.flow = LN.Flow(LN.Net(ROADSTER_NET, ROADSTER_ROWS, ROADSTER_COLS), net)
     G = me.patch['tail']; b = len(G) - 1; low = {frozenset(int(v) for v in (G[j, i], G[j, i + 1], G[j + 1, i + 1], G[j + 1, i])) for j in range(b - 2, b) for i in range(G.shape[1] - 1)}
     me.M = [BLACK if frozenset(int(v) for v in q) in low else m for q, m in zip(me.F, me.M)]      # the valance under the tail is black
     me.crease([int(v) for v in G[b - 2]], 5.0); me.crease([int(v) for v in G[b - 4]], 2.0)
@@ -273,6 +281,10 @@ def corvette_rear(b):
     p['Plate'] = LN.join(LN.closed_loft([[(x, 2.12, z0), (x, 2.185, z0), (x, 2.190, .568), (x, 2.12, .568)] for x, z0 in ((-.315, .43), (-.28, .392), (.28, .392), (.315, .43))], RUBBER, {1: 3.0, 2: 3.0}, 3.0), box(-.165, .165, 2.17, 2.196, .425, .552, SEAT))
     pipe = lambda x: LN.join(LN.ring_solid([(.046, 0), (.047, -.02), (.046, -.12), (.038, -.12), (.037, -.02), (.040, 0)], (x, 2.195, .305), (0, 1, 0), 20, CHROME), LN.revolve([(.040, -.10), (.040, -.09), (.02, -.09)], (x, 2.195, .305), (0, 1, 0), 20, BLACK))
     p['Exhausts'] = LN.join(both(LN.join(pipe(.062), pipe(.188))), LN.closed_loft([[(x, 2.10, z0), (x, 2.172, z0), (x, 2.178, .362), (x, 2.10, .362)] for x, z0 in ((-.285, .27), (-.245, .238), (.245, .238), (.285, .27))], RUBBER, {1: 3.0, 2: 3.0}, 3.0))
+    def fairing(y, w, h):                                 # a low cowl behind each seat, laid on the deck
+        c = b.flow([(.41 - .05 * (y - .95), y, .97)])[0]; q = b.bvh.ray_cast((c[0], c[1], 2.0), (0, 0, -1))[0]; c = np.array([c[0], c[1], q[2] if q is not None else c[2]])
+        return [c + [w * math.cos(t), 0, h * max(0, math.sin(t)) ** .8 - (.02 if math.sin(t) < 0 else .004)] for t in (2 * math.pi * k / 12 for k in range(12))]
+    p['Fairings'] = both(LN.join(LN.closed_loft([fairing(*r) for r in ((1.075, .110, .030), (1.09, .122, .040), (1.16, .120, .038), (1.26, .108, .028), (1.38, .085, .013), (1.46, .060, .000))], PAINT, None, 1.5)))
     a = np.linspace(0, 2 * math.pi, 25)[:-1]
     s = [seam(b, [(.80, 2.02, .955), (.88, 1.90, .83), (.93, 1.788, .708)], .003, n=12), seam(b, [(.93, 1.087 + .062 * math.cos(t), .843 + .058 * math.sin(t)) for t in np.r_[a, a[:1]]], .0025, n=40),
          seam(b, [(.875, .885, .895), (.90, .895, .865), (.915, .885, .835)], .014, RUBBER, 6, .001, flat=.4)]
@@ -281,24 +293,24 @@ def corvette_rear(b):
 
 
 def corvette(points=None):
-    B = ROADSTER_LINES; b = roadster_shell(points)
+    b = roadster_shell(points); go = b.flow; B = ROADSTER_LINES; W = {k: go(v) for k, v in B.items()}; hub = {y: go.hub(y, .93, z) for y, z in ((-1.3465, .334), (1.3635, .345))}
     for sg in (1, -1):
-        b.wheel_arch((sg * .80, -1.3465, .334), .388, .012); b.wheel_arch((sg * .80, 1.3635, .345), .388, .012)
+        [b.wheel_arch((sg * (.80 + h[0]), y + h[1], .334 if y < 0 else .345), .388, .012) for y, h in hub.items()]
     b.freeze_at(); b.relax(); b.fit(); b.freeze()
-    half = lambda k: LN.smooth_closed(np.vstack([np.array(B[k]), np.array(B[k])[1:-1][::-1] * [-1, 1, 1]]), 160)
+    half = lambda k: LN.smooth_closed(np.vstack([W[k], W[k][1:-1][::-1] * [-1, 1, 1]]), 160)
     seams = [seam(b, B[k], .003, n=30) for k in ('door_front', 'door_rear', 'hoodline')]
     b.opening('body', half('cockpit'), (0, 0, -1), frame=.02, frame_h=.004, depth=.32, mats=(BLACK, BLACK, BLACK), clear=.02, wall_in=.02)
     b.opening('body', half('hoodvent'), (0, .2, -1), depth=.03, mats=(BLACK, BLACK, BLACK), clear=.01)
     b.opening('nose', half('grille'), (0, 1, 0), depth=.06, mats=(BLACK, BLACK, BLACK), clear=.008)
     for sg in (1, -1):
-        o = lambda k: LN.smooth_closed(np.array(B[k]) * [sg, 1, 1], 160)
+        o = lambda k: LN.smooth_closed(W[k] * [sg, 1, 1], 160)
         b.opening('body', o('lamp'), (-sg * .4, .5, -.75), frame=.006, frame_h=0, depth=.004, mats=(BLACK, GLASS, BLACK), clear=.01)
         b.opening('body', o('vent'), (-sg, 0, 0), depth=.04, mats=(BLACK, BLACK, BLACK), clear=.01)
     for sg in (1, -1):
-        b.opening('tail', LN.smooth_closed(np.array(B['taillamp']) * [sg, 1, 1], 160), (0, -1, 0), depth=.028, mats=(BLACK, BLACK, BLACK), clear=.010)
+        b.opening('tail', LN.smooth_closed(W['taillamp'] * [sg, 1, 1], 160), (0, -1, 0), depth=.028, mats=(BLACK, BLACK, BLACK), clear=.010)
     b.relax(); b.gap = b.fit(); b.fix_normals(); b.freeze()
     p = {'Body': b, 'Seams': both(LN.join(*seams))}
-    p['Wheels'] = both(LN.join(wheel((.80, -1.3465, .334), .334, .245, .245, 'SPOKE'), wheel((.7835, 1.3635, .345), .345, .285, .255, 'SPOKE')))
+    p['Wheels'] = both(LN.join(wheel(np.array((.80, -1.3465, .334)) + hub[-1.3465], .334, .245, .245, 'SPOKE'), wheel(np.array((.7835, 1.3635, .345)) + hub[1.3635], .345, .285, .255, 'SPOKE')))
     p['Windscreen'] = windscreen([(0, -.75, .875), (.40, -.70, .872), (.68, -.58, .868), (.80, -.48, .866)], [(0, 0, 1.232), (.30, .015, 1.228), (.54, .06, 1.214), (.635, .11, 1.200)])
     p['Seats'] = both(seat((.40, .43, .46)))
     p['Dashboard'] = LN.join(LN.tube([(-.68, -.33, .80), (-.35, -.40, .83), (0, -.42, .83), (.35, -.40, .83), (.68, -.33, .80)], .085, 8, BLACK, .7), LN.ring_solid([(.165, .012), (.185, 0), (.165, -.012), (.150, 0)], (-.38, -.16, .82), (0, 1, .45), 24, RUBBER))
@@ -307,11 +319,14 @@ def corvette(points=None):
     bar = [(-.59, -2.035, .385), (-.40, -2.135, .378), (-.20, -2.175, .374), (0, -2.19, .372), (.20, -2.175, .374), (.40, -2.135, .378), (.59, -2.035, .385)]
     mesh = [LN.tube([(x, y + .035, z + d) for x, y, z in bar], .006, 6, RUBBER) for d in (-.105, -.07, -.035, .035, .07)]
     p['Grille'] = LN.join(LN.tube(bar, .011, 8, CHROME, 1.0), *mesh)
-    p['Lights'] = both(LN.join(seam(b, [(.80, -1.60, .78), (.70, -1.70, .74), (.645, -1.84, .69), (.625, -1.98, .625)], .009, LAMP, 16, .004, flat=.6), lamp((.735, -1.80, .672), (.2, -.75, .62), .040, .03, CHROME, LAMP),
+    p['Lights'] = both(LN.join(seam(b, [(.80, -1.60, .78), (.70, -1.70, .74), (.645, -1.84, .69), (.625, -1.98, .625)], .009, LAMP, 16, .004, flat=.6), go.carry(lamp((.735, -1.80, .672), (.2, -.75, .62), .040, .03, CHROME, LAMP)),
                                seam(b, [(.90, -1.735, .57), (.915, -1.745, .47), (.905, -1.76, .37)], .009, AMBER, 12, .001, flat=.5)))
     p['Lip'] = LN.tube([(x, y + .05, z) for x, y, z in [(-.80, -1.76, .125), (-.74, -1.88, .12), (-.58, -1.99, .115), (-.30, -2.07, .11), (0, -2.10, .11), (.30, -2.07, .11), (.58, -1.99, .115), (.74, -1.88, .12), (.80, -1.76, .125)]], .040, 8, BLACK, .5)
     p['Louvres'] = LN.join(*[LN.tube([(-hw, y, z - .004), (0, y - .012, z + .004), (hw, y, z - .004)], .011, 6, BLACK, .5) for y, z, hw in ((-1.66, .765, .19), (-1.615, .774, .20), (-1.57, .783, .20), (-1.525, .792, .18))])
     p.update(corvette_rear(b))
+    for k in ('Windscreen', 'Seats', 'Dashboard', 'Grille', 'Lip', 'Louvres', 'Spoiler', 'Fascia fold', 'Brake light', 'Tail lamps', 'Plate', 'Exhausts'):
+        go.bend(p[k])
+    go.carry(p['Mirrors'])
     return p
 
 
