@@ -534,6 +534,27 @@ class LineCars(unittest.TestCase):
             OP.loftrig_rebuild_lines()
         self.assertEqual(len(parts['Shell'].data.vertices), n)
 
+    def test_every_part_is_there_and_backs_are_symmetric(self):
+        from loftrig import linecars as LC
+        for make, names in ((LC.beetle, ('Tail lamps', 'Louvres', 'Rear bumper', 'Exhausts', 'Seats')), (LC.corvette, ('Spoiler', 'Tail lamps', 'Plate', 'Exhausts'))):
+            parts = make()
+            for name in names:
+                V, F = parts[name].arrays()
+                self.assertGreater(len(F), 0)
+                if name not in ('Seats', 'Exhausts'):
+                    self.assertAlmostEqual(float(V[:, 0].max()), -float(V[:, 0].min()), 3, name)
+            for name, m in parts.items():
+                self.assertLess(max(m.M), len(LC.MATERIALS), name)
+
+    def test_cars_from_019_are_left_alone(self):
+        root, parts, lines = self._add('ROADSTER')
+        del root['loftrig_net']
+        n, kids = len(parts['Body'].data.vertices), len(root.children)
+        activate(root)
+        with self.assertRaises(RuntimeError):
+            OP.loftrig_rebuild_lines()
+        self.assertEqual((len(parts['Body'].data.vertices), len(root.children)), (n, kids))
+
 
 class RoundFlare(unittest.TestCase):
     def test_new_cars_swell_and_old_specs_keep_the_ramp(self):

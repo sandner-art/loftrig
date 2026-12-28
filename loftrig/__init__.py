@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Loftrig 0.19.0 - spine + stations lofts, templates, form from views and quad-clean joins."""
+"""Loftrig 0.20.0 - spine + stations lofts, templates, form from views and quad-clean joins."""
 import json
 import math
 import bpy

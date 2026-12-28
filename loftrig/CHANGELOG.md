@@ -1,3 +1,13 @@
+# Loftrig 0.20.0
+
+**The two whole cars have real backs**
+- Both were rebuilt behind the doors from a rear photo each. In 0.19 the backs were estimates.
+- Round saloon: lower, shorter tail, large rear window, long quarter window, engine lid with louvres and lock, upright tail lamps, rear apron, bumper with overriders, two exhausts. The windows are tinted glass now, with seats, a rear bench, a dashboard and a steering wheel behind them.
+- Open roadster: flat tail with a wedge spoiler and brake light, recessed tail lamps, a folded edge over a black lower panel, number plate recess, four exhausts, fuel door and side vents. The deck is lower in the middle with two fairings behind the seats. The fold along the door is sharper and runs straight.
+- The front and rear photos of the round saloon disagree by about 30 cm on where the door ends. The rear photo decides from the door's rear edge backwards, the front photo decides the rest.
+- The design lines of both cars have moved stations. Whole cars saved with 0.19 open unchanged, but "Rebuild from Lines" refuses them and says why: add the car again to edit the new shape.
+- New materials: Tinted glass and Glow.
+
 # Loftrig 0.19.0
 
 **Whole cars from design lines (new)**

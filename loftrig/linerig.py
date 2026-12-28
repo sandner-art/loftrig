@@ -11,6 +11,7 @@ from . import linecars as LC
 
 CARS = {'ROUND': (LC.beetle, LC.BEETLE_NET, "Round Saloon", (0.80, 0.42, 0.03)), 'ROADSTER': (LC.corvette, LC.ROADSTER_NET, "Open Roadster", (0.62, 0.012, 0.012))}
 KEY, PART, LINES = 'loftrig_linecar', 'loftrig_line_part', 'loftrig_design_lines'
+NET, NET_VERSION = 'loftrig_net', 2                        # 2: the stations of 0.20; cars without the key come from 0.19
 
 
 def materials(paint):
@@ -28,7 +29,12 @@ def materials(paint):
             b.inputs['Coat Weight'].default_value = 1.0
         if name == 'Clear glass':
             b.inputs['Alpha'].default_value = 0.08
-        m.diffuse_color = (*colour, 0.15 if name == 'Clear glass' else 1)
+        if name == 'Tinted glass':
+            b.inputs['Alpha'].default_value = 0.45
+        if name == 'Glow':
+            b.inputs['Emission Color'].default_value = (*colour, 1)
+            b.inputs['Emission Strength'].default_value = 1.5
+        m.diffuse_color = (*colour, {'Clear glass': 0.15, 'Tinted glass': 0.5}.get(name, 1))
         m.metallic, m.roughness = metal, rough
         out.append(m)
     return out
@@ -119,6 +125,7 @@ class LR_OT_add_line_car(bpy.types.Operator):
         root = bpy.data.objects.new(title, None)
         root.empty_display_type, root.empty_display_size = 'PLAIN_AXES', 0.5
         root[KEY] = self.kind
+        root[NET] = NET_VERSION
         context.collection.objects.link(root)
         root.location = context.scene.cursor.location
         parts = build(context, root, self.kind)
@@ -159,6 +166,8 @@ class LR_OT_rebuild_lines(bpy.types.Operator):
         cu = next((c for c in root.children if LINES in c), None)
         if cu is None:
             raise ValueError("This car has no design lines object")
+        if root.get(NET, 1) != NET_VERSION:
+            raise ValueError("This car was made with Loftrig 0.19, whose design lines have other stations. It stays as it is; add the car again to edit the new one")
         build(context, root, kind, curve_to_net(cu.data, CARS[kind][1]))
         return {'FINISHED'}
 
