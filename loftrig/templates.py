@@ -190,7 +190,7 @@ def car(preset='SALOON', points=40, stations=16, crease=0.7, arches=True, charac
         sp['zone_ops'] = ops
     sp['zones'] = zones
     wheels, r = car_wheels(P)
-    sp['arches'] = [dict(centre=w, r=r + 0.06) for w in wheels] if arches else []
+    sp['arches'] = [dict(centre=w, r=r + 0.06, reach=0.28) for w in wheels] if arches else []
     if section_style == 'V09' and preset in SECTION:   # 0.9 sections: arch corners matched to the section's rocker
         c_, r1_ = P['section']['arch_corner']
         for a in sp['arches']: a.update(corner=c_, r1_corner=r1_)

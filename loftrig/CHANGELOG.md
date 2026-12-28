@@ -1,3 +1,15 @@
+# Loftrig 0.19.0
+
+**Whole cars from design lines (new)**
+- "Add Whole Car" makes a round saloon with separate fenders, or an open roadster with sculpted fenders and a cockpit. Both were traced from one photo each; the sides the photo does not show are estimates.
+- The body follows a net of design lines. Every point of a line lies on the finished surface. Drag points of the "Design Lines" object, then press "Rebuild from Lines": windows, arches, lamps and seams are laid onto the new shape. Materials, modifiers and transforms stay. Move points only, do not add or delete them.
+- Windows, vents, lamps and the grille are cut to smooth outlines instead of following the cells.
+- The spline stations of the older car templates are unchanged; the two new cars do not use the Package panel.
+
+**Wheel arches of the car templates**
+- The flare now swells the body side smoothly over 28 cm round the wheel. Before, it ended on the cut-out block and left dents at 45 degrees. Deep dents round the wheels drop from 12-16 % of that area to 4-8 %.
+- Cars in existing files keep their old arches until you regenerate them from the package.
+
 # Loftrig 0.18.1
 
 - Wheel arches no longer leave faces that cut through each other. The return flange now runs straight from the lip to the wheel-well wall, and the floor edge follows the wall along the whole opening. Before, the flange could pass through the wall, mostly near the sill and on shallow wells.

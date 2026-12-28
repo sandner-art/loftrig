@@ -484,6 +484,71 @@ class WheelArches(unittest.TestCase):
         self.check('utility')
 
 
+class LineCars(unittest.TestCase):
+    """0.19: whole cars from design lines."""
+
+    def _add(self, kind):
+        OP.loftrig_add_line_car(kind=kind)
+        root = C.active_object
+        parts = {c['loftrig_line_part']: c for c in root.children if 'loftrig_line_part' in c}
+        lines = next(c for c in root.children if 'loftrig_design_lines' in c)
+        return root, parts, lines
+
+    def test_closed_quads_and_no_crossing_on_the_surface(self):
+        from mathutils.bvhtree import BVHTree
+        from loftrig import linecars as LC
+        for make, body in ((LC.beetle, 'Shell'), (LC.corvette, 'Body')):
+            parts = make()
+            for name, m in parts.items():
+                edges = {}
+                for q in m.F:
+                    self.assertEqual(len(set(q)), 4, name)
+                    for a, b in zip(q, q[1:] + q[:1]):
+                        edges.setdefault((min(a, b), max(a, b)), []).append(a < b)
+                self.assertTrue(all(sorted(e) == [False, True] for e in edges.values()), name)
+            V, F = parts[body].dense(1)
+            F = [tuple(int(i) for i in q) for q in F]
+            tree = BVHTree.FromPolygons([tuple(v) for v in V], F)
+            self.assertEqual([1 for a, b in tree.overlap(tree) if a < b and not set(F[a]) & set(F[b])], [], body)
+
+    def test_rebuild_follows_the_lines_and_keeps_materials(self):
+        root, parts, lines = self._add('ROADSTER')
+        body = parts['Body']
+        paint = body.data.materials[0]
+        top = max(v.co.z for v in body.data.vertices)
+        for sp in lines.data.splines:
+            for p in sp.points:
+                p.co.z += .05 * max(0.0, p.co.z - .5) / .5
+        activate(root)
+        OP.loftrig_rebuild_lines()
+        self.assertGreater(max(v.co.z for v in body.data.vertices), top + .03)
+        self.assertIs(body.data.materials[0], paint)
+        self.assertEqual(len([m for m in body.modifiers if m.type == 'SUBSURF']), 1)
+
+    def test_bad_lines_change_nothing(self):
+        root, parts, lines = self._add('ROUND')
+        n = len(parts['Shell'].data.vertices)
+        lines.data.splines[3].points[4].co.x = -.2
+        activate(root)
+        with self.assertRaises(RuntimeError):
+            OP.loftrig_rebuild_lines()
+        self.assertEqual(len(parts['Shell'].data.vertices), n)
+
+
+class RoundFlare(unittest.TestCase):
+    def test_new_cars_swell_and_old_specs_keep_the_ramp(self):
+        o = template('CAR_SALOON')
+        spec = json.loads(o['loftrig_spec'])
+        self.assertTrue(all(a['reach'] > 0 for a in spec['arches']))
+        new = L.build_from_spec(json.loads(o['loftrig_spec']))
+        for a in spec['arches']:
+            a.pop('reach')
+        old = L.build_from_spec(spec)
+        self.assertEqual(len(new.verts), len(old.verts))
+        for bm in (new, old):
+            self.assertEqual(L.QC.self_intersections(bm), 0)
+
+
 if __name__ == '__main__':
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else ([] if bpy.app.binary_path and bpy.app.background and 'blender' in os.path.basename(bpy.app.binary_path).lower() else sys.argv[1:])
     unittest.main(argv=['loftrig'] + argv)

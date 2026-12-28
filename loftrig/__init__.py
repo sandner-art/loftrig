@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Loftrig 0.18.1 - spine + stations lofts, templates, form from views and quad-clean joins."""
+"""Loftrig 0.19.0 - spine + stations lofts, templates, form from views and quad-clean joins."""
 import json
 import math
 import bpy
@@ -9,7 +9,7 @@ from bpy.props import (BoolProperty, CollectionProperty, EnumProperty, FloatProp
                        StringProperty)
 from . import profiles as PR, loft as LF, templates as TP, threeview as TV, join as JN, quality as QC
 from .spine import catmull
-from . import overlay as OV, keep as KP, edits as ED
+from . import overlay as OV, keep as KP, edits as ED, linerig as LG
 
 _busy = set()
 
@@ -363,7 +363,7 @@ def build_from_spec(spec):
     surf = JN.surface_cache(bm, grid) if spec.get('arches') else None
     for a in spec.get('arches', []):
         JN.wheel_arch(bm, grid, a['centre'], a['r'], depth=a.get('depth', 0.22), flare=a.get('flare', 0.025), surface=surf,
-                          corner=a.get('corner'), r1_corner=a.get('r1_corner'))
+                          corner=a.get('corner'), r1_corner=a.get('r1_corner'), reach=a.get('reach', 0.0))
     if spec.get('template') == 'CAR' and spec.get('angle_relax', True):
         spec['_relaxed'] = QC.angle_relax(bm, pin_z=(spec.get('belt_snap') or {}).get('z'))          # 0.9: arch corners and section sliver cells back inside 10-170 deg
     if spec.get('template') == 'CAR' and spec.get('zones', True):
@@ -1730,6 +1730,9 @@ class LR_PT_panel(bpy.types.Panel):
         L = self.layout
         col = L.column(align=True)
         col.operator_menu_enum('object.loftrig_add_template', 'template', text="Add Template", icon='ADD')
+        col.operator_menu_enum('object.loftrig_add_line_car', 'kind', text="Add Whole Car", icon='AUTO')
+        if LG.root_of(context.active_object):
+            col.operator('object.loftrig_rebuild_lines', icon='FILE_REFRESH')
         col.operator('object.loftrig_three_view', icon='VIEW_ORTHO')
         col.operator('object.loftrig_join', icon='MOD_BOOLEAN')
         col.operator('object.loftrig_pylon_join', icon='MOD_ARRAY')
@@ -2149,7 +2152,7 @@ def _on_load(*_):
 
 CLASSES = (LR_Source, LR_Station, LR_Props, LR_OT_edit_sources, LR_OT_rejoin, LR_OT_car_wheels, LR_OT_sync_stations, LR_OT_select_station, LR_OT_select_spine, LR_OT_back_to_rig, LR_UL_stations, LR_OT_add_template, LR_OT_zone_op, LR_OT_add_wheel, LR_OT_fit_wheels, LR_OT_rebuild, LR_OT_add_station, LR_OT_remove_station, LR_OT_three_view, LR_OT_join,
            LR_OT_pylon_join, LR_OT_canopy_join, LR_OT_blister, LR_OT_check, LR_PT_panel, LR_Package,
-           LR_OT_package_apply, LR_OT_split_panels, LR_OT_structure, LR_OT_add_mirrors, LR_PT_package, LR_OT_add_helmet, LR_OT_add_armour_piece, LR_OT_add_armour_set, LR_OT_add_rifle, LR_OT_add_pistol, LR_OT_add_shield, LR_PT_gear)
+           LR_OT_package_apply, LR_OT_split_panels, LR_OT_structure, LR_OT_add_mirrors, LR_PT_package, LR_OT_add_helmet, LR_OT_add_armour_piece, LR_OT_add_armour_set, LR_OT_add_rifle, LR_OT_add_pistol, LR_OT_add_shield, LR_PT_gear, *LG.CLASSES)
 
 
 def _guard(fn):

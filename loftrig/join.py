@@ -367,16 +367,50 @@ def surface_cache(bm, grid):
             {(j, i): grid[j][i].normal.copy() for j in range(R) for i in range(Cn)})
 
 
-def wheel_arch(bm, grid, centre, radius, depth=0.22, flare=0.025, lip=0.02, flange=0.07, sill=0.08, margin=1, surface=None, corner=None, r1_corner=None):
+def swell_side(bm, grid, surface, c, radius, flare, reach):
+    """0.19: push the body side outwards round a wheel: by flare at the opening, fading smoothly to nothing at reach
+    metres from it. The fade follows circles round the wheel, so the flare has no corners. Updates the surface tables."""
+    pos, nrm = surface
+    side = 1.0 if c.x >= 0 else -1.0
+    R, Cn = len(grid), len(grid[0])
+
+    def push(p):
+        t = min(1.0, max(0.0, (math.hypot(p.y - c.y, max(p.z - c.z, 0.0)) - radius) / reach))
+        k = min(1.0, max(0.0, (p.x * side - 0.55 * abs(c.x)) / (0.35 * abs(c.x))))
+        return side * flare * (1 - t ** 3 * (10 - 15 * t + 6 * t * t)) * k * k * (3 - 2 * k)
+    for key, p in list(pos.items()):
+        d = push(p)
+        if d:
+            pos[key] = Vector((p.x + d, p.y, p.z))
+            v = grid[key[0]][key[1]]
+            if v is not None and v.is_valid:
+                v.co.x += d
+    for j in range(R):
+        for i in range(Cn):
+            if (j, i) in pos and pos[(j, i)].x * side > 0:
+                a = pos[(min(R - 1, j + 1), i)] - pos[(max(0, j - 1), i)]
+                b = pos[(j, (i + 1) % Cn)] - pos[(j, (i - 1) % Cn)]
+                n = a.cross(b)
+                if n.length > 1e-12:
+                    n.normalize()
+                    nrm[(j, i)] = n if n.dot(nrm[(j, i)]) > 0 else -n
+
+
+def wheel_arch(bm, grid, centre, radius, depth=0.22, flare=0.025, lip=0.02, flange=0.07, sill=0.08, margin=1, surface=None, corner=None, r1_corner=None, reach=0.0):
     corner = CORNER if corner is None else corner
     r1_corner = R1_CORNER if r1_corner is None else r1_corner
     """Wheel arch on a host grid: round-topped opening (flat sill at -sill * radius) with a flared rim, a rolled lip,
     a return flange into the body and a closed wheel-well. Every new vertex comes from the host chart (bilinear surface
-    in (row, column) parameters), so the opening, the lip and the well never leave the removed block."""
+    in (row, column) parameters), so the opening, the lip and the well never leave the removed block.
+    0.19: reach > 0 spreads the flare over that distance round the wheel, as a swelling of the body side that ends on
+    a circle; with reach 0 the flare is a ramp inside the removed block, as before."""
     R, Cn = len(grid), len(grid[0])
     bm.normal_update()
     if surface is None:
         surface = surface_cache(bm, grid)
+    if reach > 0.0 and flare > 0.0:
+        swell_side(bm, grid, surface, Vector(centre), radius, flare, reach)
+        flare = 0.0
     pos, nrm = surface
     c = Vector(centre)
     side = 1.0 if c.x >= 0 else -1.0
