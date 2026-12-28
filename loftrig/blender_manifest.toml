@@ -1,0 +1,11 @@
+schema_version = "1.0.0"
+id = "loftrig"
+version = "0.18.1"
+name = "Loftrig"
+tagline = "Package-first car and form lofts: hard points, panels, structure"
+maintainer = "Dan Sandner"
+type = "add-on"
+tags = ["Mesh", "Modeling"]
+blender_version_min = "5.2.0"
+license = ["SPDX:GPL-3.0-or-later"]
+copyright = ["2026 Dan Sandner"]
