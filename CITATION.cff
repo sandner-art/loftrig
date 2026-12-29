@@ -4,8 +4,9 @@ type: software
 title: Loftrig
 abstract: "Package-first car and form lofts for Blender: hard points, panels, structure."
 authors:
-  - given-names: Dan
+  - given-names: Daniel
     family-names: Sandner
+    orcid: "https://orcid.org/0000-0002-1041-814X"
 version: 0.21.0
 license: GPL-3.0-or-later
 repository-code: "https://github.com/sandner-art/loftrig"
